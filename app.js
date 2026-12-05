@@ -170,7 +170,7 @@
     });
   }
 
-  const enc = a => a === -1 ? '-' : a === -2 ? '*' : a === -3 ? '?' : L[a];
+  const enc = a => a === -1 ? '-' : a === -2 ? '*' : a <= -3 ? '?' : L[a];
   async function grade(save) {
     const t = +$('selTest').value;
     const k = keyOf(book, t);
@@ -180,13 +180,14 @@
       if (a === c) ok++;
       else {
         if (a === -1) blank++; else bad++;
-        rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : a === -3 ? 'আংশিক ভরাট' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
+        rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : a === -3 ? 'আংশিক ভরাট' : a === -4 ? 'বৃত্তের বাইরে দাগ' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
       }
     });
     $('rTest').textContent = `${BOOKS[book]} • অধ্যায় ${KEYS[book][t].ch} • মডেল টেস্ট ${t} • রোল ${last.roll}`;
     $('rScore').innerHTML = `${ok}<small> / 60</small>`;
     $('rOk').textContent = ok; $('rBad').textContent = bad; $('rBlank').textContent = blank;
-    $('rPart').textContent = last.partial.length ? `আংশিক বা অস্পষ্ট ভরাট, তাই গণনা হয়নি: প্রশ্ন ${last.partial.join(', ')}` : '';
+    $('rPart').innerHTML = [last.partial.length ? `আংশিক বা অস্পষ্ট ভরাট, তাই গণনা হয়নি: প্রশ্ন ${last.partial.join(', ')}` : '',
+      last.outside && last.outside.length ? `দাগ বৃত্তের বাইরে চলে গেছে, তাই গণনা হয়নি: প্রশ্ন ${last.outside.join(', ')}` : ''].filter(Boolean).join('<br>');
     $('wBody').innerHTML = rows.join('') || '<tr><td colspan="3">সব উত্তর সঠিক! 🎉</td></tr>';
     const src = OMR.rectify(last, TPL, k);
     const out = $('ann'); out.width = src.width; out.height = src.height; out.getContext('2d').drawImage(src, 0, 0);
