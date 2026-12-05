@@ -138,20 +138,24 @@
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     shutter();
+    histMode(false);
     show('cTake', false); show('cErr', false); show('cRes', false); show('cBusy', true);
-    const t0 = Date.now(); wheel(1600);
+    $('scanBox').classList.remove('on'); show('busySpin', true);
+    const t0 = Date.now(); wheel(1800);
     await new Promise(r => setTimeout(r, 80));
     try {
       const img = await loadImg(f);
+      $('scanImg').src = img.src; $('scanBox').classList.add('on'); show('busySpin', false);
+      await new Promise(r => setTimeout(r, 450));        // let the green light start before the heavy work
       const res = OMR.read(img, TPL);
-      const wait = 1600 - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
-      show('cBusy', false);
+      const wait = 1800 - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      show('cBusy', false); $('scanBox').classList.remove('on');
       if (!res.ok) return fail([res.err === 'small'
         ? 'উত্তরপত্রটি ছবিতে অনেক ছোট এসেছে। আরেকটু কাছ থেকে ছবি তোলো।'
         : 'উত্তরপত্রের চার কোণের কালো চৌকো খুঁজে পাইনি। পুরো পাতা ছবিতে এনে, ভালো আলোয়, সোজা করে আবার ছবি তোলো।']);
       const pr = problems(res);
       if (pr.length) return fail(['খাতাটি দেখা হয়নি। এগুলো ঠিক করে আবার ছবি তোলো:'].concat(pr));
-      last = res;
+      last = res; last.book = book;
       $('selTest').value = String(res.test);
       $('pickNote').textContent = 'উত্তরপত্র থেকে পড়া হয়েছে।';
       show('cRes', true);
@@ -159,7 +163,9 @@
     } catch (err) { show('cBusy', false); fail(['ছবিটি পড়া যায়নি। আবার চেষ্টা করো। (' + err.message + ')']); }
   };
   $('selTest').onchange = () => grade(false);
-  $('bAgain').onclick = () => { show('cRes', false); show('cTake', true); window.scrollTo(0, 0); };
+  $('bAgain').onclick = () => { histMode(false); show('cRes', false); show('cTake', true); window.scrollTo(0, 0); };
+  $('bBack').onclick = () => { histMode(false); show('cRes', false); show('cTake', true); document.querySelector('.tabs button[data-t="hist"]').click(); };
+  function histMode(on) { show('cPick', !on); show('bBack', on); show('bAgain', !on); }
 
   function fail(lines) { $('cErr').innerHTML = lines.map((l, i) => i ? '• ' + l : '<b>' + l + '</b>').join('<br>'); show('cErr', true); show('cTake', true); }
 
@@ -170,10 +176,44 @@
     });
   }
 
-  const enc = a => a === -1 ? '-' : a === -2 ? '*' : a <= -3 ? '?' : L[a];
+  const enc = a => a === -1 ? '-' : a === -2 ? '*' : a === -4 ? '!' : a <= -3 ? '?' : L[a];
+  const dec = s => [...String(s || '').replace(/^'/, '')].map(c => c === '-' ? -1 : c === '*' ? -2 : c === '!' ? -4 : c === '?' ? -3 : L.indexOf(c) >= 0 ? L.indexOf(c) : -1);
+  // ---------- marked sheet images, kept on this phone for the result history ----------
+  const IDB = 'mtpb-omr', ST = 'sheets';
+  function idb() { return new Promise((ok, no) => { try { const q = indexedDB.open(IDB, 1); q.onupgradeneeded = () => q.result.createObjectStore(ST); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } }); }
+  async function idbPut(k, v) { try { const d = await idb(); const tx = d.transaction(ST, 'readwrite'), os = tx.objectStore(ST); os.put(v, k);
+      const lim = Date.now() - (CFG.keepDays + 1) * 86400000; const c = os.openCursor(); c.onsuccess = () => { const x = c.result; if (!x) return; if ((x.value.t || 0) < lim) x.delete(); x.continue(); }; } catch (e) {} }
+  async function idbGet(k) { try { const d = await idb(); return await new Promise(ok => { const q = d.transaction(ST).objectStore(ST).get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+  const sheetKey = (b, t, ans) => b + '|' + t + '|' + ans;
+  // a clean drawing of the answer area, used when the photo is not on this phone
+  function drawSheet(answers, k) {
+    const cw = 170, rh = 26, W = cw * 4 + 20, Hh = rh * 15 + 30, s = 2;
+    const cv = document.createElement('canvas'); cv.width = W * s; cv.height = Hh * s; const x = cv.getContext('2d'); x.scale(s, s);
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, Hh); x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let q = 0; q < 60; q++) {
+      const col = Math.floor(q / 15), row = q % 15, ox = 10 + col * cw, oy = 20 + row * rh;
+      if (row % 2) { x.fillStyle = '#f1f1f1'; x.fillRect(ox, oy - rh / 2, cw - 6, rh); }
+      x.fillStyle = '#333'; x.font = 'bold 12px sans-serif'; x.fillText(q + 1, ox + 16, oy);
+      const a = answers[q], c = k ? +k[q] : null;
+      for (let o = 0; o < 4; o++) {
+        const bx = ox + 46 + o * 31, r = 10;
+        x.beginPath(); x.arc(bx, oy, r, 0, 7); x.lineWidth = 1; x.strokeStyle = '#555'; x.stroke();
+        const marked = a === o || (a === -2 && false);
+        if (marked) { x.fillStyle = '#111'; x.fill(); }
+        else { x.fillStyle = '#777'; x.font = '11px sans-serif'; x.fillText(L[o], bx, oy + 1); }
+        const ring = col2 => { x.beginPath(); x.arc(bx, oy, r + 3, 0, 7); x.lineWidth = 2.5; x.strokeStyle = col2; x.stroke(); };
+        if (c === null) continue;
+        if (o === c) ring(a === c ? '#2e7d32' : '#1565c0');
+        else if (a === o) ring('#d32f2f');
+      }
+      if (a === -2 || a <= -3) { x.fillStyle = a === -2 ? '#d32f2f' : '#ef6c00'; x.font = 'bold 10px sans-serif'; x.textAlign = 'left';
+        x.fillText(a === -2 ? '×2' : a === -4 ? '↗' : '½', ox + 46 + 4 * 31 - 10, oy - 9); x.textAlign = 'center'; }
+    }
+    return cv;
+  }
   async function grade(save) {
-    const t = +$('selTest').value;
-    const k = keyOf(book, t);
+    const bk = last.book || book, t = last.fromHist ? last.test : +$('selTest').value;
+    const k = keyOf(bk, t);
     let ok = 0, bad = 0, blank = 0; const rows = [];
     last.answers.forEach((a, i) => {
       const c = +k[i];
@@ -183,19 +223,26 @@
         rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : a === -3 ? 'আংশিক ভরাট' : a === -4 ? 'বৃত্তের বাইরে দাগ' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
       }
     });
-    $('rTest').textContent = `${BOOKS[book]} • অধ্যায় ${KEYS[book][t].ch} • মডেল টেস্ট ${t} • রোল ${last.roll}`;
+    $('rTest').textContent = `${BOOKS[bk]} • অধ্যায় ${KEYS[bk][t] ? KEYS[bk][t].ch : '?'} • মডেল টেস্ট ${t} • রোল ${last.roll}`;
     $('rScore').innerHTML = `${ok}<small> / 60</small>`;
     $('rOk').textContent = ok; $('rBad').textContent = bad; $('rBlank').textContent = blank;
     $('rPart').innerHTML = [last.partial.length ? `আংশিক বা অস্পষ্ট ভরাট, তাই গণনা হয়নি: প্রশ্ন ${last.partial.join(', ')}` : '',
       last.outside && last.outside.length ? `দাগ বৃত্তের বাইরে চলে গেছে, তাই গণনা হয়নি: প্রশ্ন ${last.outside.join(', ')}` : ''].filter(Boolean).join('<br>');
     $('wBody').innerHTML = rows.join('') || '<tr><td colspan="3">সব উত্তর সঠিক! 🎉</td></tr>';
-    const src = OMR.rectify(last, TPL, k);
+    const ansStr = last.answers.map(enc).join('');
+    let src;
+    if (last.H) {
+      src = OMR.rectify(last, TPL, k);
+      if (save) idbPut(sheetKey(bk, t, ansStr), { t: Date.now(), img: src.toDataURL('image/jpeg', 0.72) });
+    } else if (last.img) {
+      src = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(drawSheet(last.answers, k)); i.src = last.img; });
+    } else src = drawSheet(last.answers, k);
     const out = $('ann'); out.width = src.width; out.height = src.height; out.getContext('2d').drawImage(src, 0, 0);
-    $('rSaved').textContent = '';
-    if (save && !demo && CFG.sheetUrl) {
+    $('rSaved').textContent = last.fromHist ? `খাতা দেখা হয়েছিল: ${new Date(last.time).toLocaleString('en-GB')}` + (last.img ? '' : ' (খাতার ছবি এই ফোনে নেই, তাই উত্তরগুলো আঁকা দেখানো হলো)') : '';
+    if (save && !last.fromHist && !demo && CFG.sheetUrl) {
       $('rSaved').textContent = 'ফলাফল জমা হচ্ছে…';
       try {
-        await api('save', { book, test: t, correct: ok, wrong: bad, blank, score: ok, omrRoll: last.roll, answers: last.answers.map(enc).join('') });
+        await api('save', { book: bk, test: t, correct: ok, wrong: bad, blank, score: ok, omrRoll: last.roll, answers: ansStr });
         $('rSaved').textContent = '✓ ফলাফল জমা হয়েছে';
       } catch (e) { $('rSaved').textContent = 'ফলাফল জমা হয়নি (ইন্টারনেট দেখো)'; }
     }
@@ -215,9 +262,21 @@
     try {
       const j = await api('my'); hist = j.rows || [];
       $('hBody').innerHTML = hist.length ? '<table><thead><tr><th>তারিখ</th><th>বিষয়</th><th>টেস্ট</th><th>নম্বর</th></tr></thead><tbody>' +
-        hist.map(r => `<tr><td>${new Date(r.time).toLocaleDateString('en-GB')}</td><td>${BOOKS[r.book] || r.book}</td><td>${r.test}</td><td><b>${r.score}</b>/60</td></tr>`).join('') + '</tbody></table>'
+        hist.map((r, i) => `<tr data-i="${i}"><td>${new Date(r.time).toLocaleDateString('en-GB')}</td><td>${BOOKS[r.book] || r.book}</td><td>${r.test}</td><td><b>${r.score}</b>/60 ›</td></tr>`).join('') + '</tbody></table><div class="mut" style="margin-top:6px">কোনো টেস্টে চাপ দিলে সেই খাতাটি আবার দেখা যাবে।</div>'
         : 'এখনো কোনো ফলাফল নেই।';
+      $('hBody').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => openHist(hist[+tr.dataset.i]));
     } catch (e) { $('hBody').textContent = 'লোড হয়নি, আবার চেষ্টা করো।'; }
+  }
+  async function openHist(r) {
+    const answers = dec(r.answers); if (answers.length !== 60) return alert('এই খাতার উত্তর জমা নেই।');
+    const bk = r.book === 'P' ? 'P' : 'C', t = +r.test;
+    if (!KEYS[bk][t]) return alert('এই টেস্টের উত্তরমালা পাওয়া যায়নি।');
+    const st = await idbGet(sheetKey(bk, t, enc ? answers.map(enc).join('') : r.answers));
+    last = { fromHist: true, book: bk, test: t, time: r.time, roll: r.roll || (profile && profile.roll), answers,
+      partial: answers.map((a, i) => a === -3 ? i + 1 : 0).filter(Boolean), outside: answers.map((a, i) => a === -4 ? i + 1 : 0).filter(Boolean), img: st && st.img };
+    document.querySelector('.tabs button[data-t="check"]').click();
+    histMode(true); show('cTake', false); show('cErr', false); show('cBusy', false); show('cRes', true);
+    await grade(false); window.scrollTo(0, 0);
   }
   $('bDl').onclick = () => {
     if (!hist.length) return alert('ডাউনলোড করার মতো কোনো ফলাফল নেই।');

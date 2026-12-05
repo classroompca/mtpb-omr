@@ -200,23 +200,39 @@
         if (ux * ux + uy * uy > 0.2 && ux * ux + uy * uy <= 0.65) { const k = Math.floor(((Math.atan2(uy, ux) + Math.PI) / (2 * Math.PI)) * 8) % 8; sd[k] += d; sn[k]++; }
       }
       let mn = 1; for (let k = 0; k < 8; k++) mn = Math.min(mn, sd[k] / sn[k]);
+      // solidity: inner points close to the ink's own darkness (blurred white gaps are mid-grey, not ink)
+      const iv = []; for (const [ux, uy] of COV) if (ux * ux + uy * uy <= 0.5) { const q = H(cx + ux * r * 0.72, cy + uy * r * 0.72); iv.push(sR(q[0], q[1])); }
+      iv.sort((a, b) => a - b); const ink = iv[Math.floor(iv.length * 0.1)];
+      const sol = t => iv.filter(v => v < ink + t * (o - ink)).length / iv.length;
       const cov = dark / COV.length;
       // ink running outside the bubble (a stroke or spikes): a dark ray that crosses two rings just outside the circle
       if (spill) {
         const ring = rr => { const v = RING64.map(([ux, uy]) => { const q = H(cx + ux * rr, cy + uy * rr); return sR(q[0], q[1]); });
           const ref = v.slice().sort((a, b) => a - b)[Math.floor(v.length * 0.8)];
-          return v.map(x => x < ref * 0.7 && ref - x > 25); };
-        const r1 = ring(r + 0.8), r2 = ring(r + 1.2), n = r1.length;
-        const ray = r1.map((d, k) => d && (r2[k] || r2[(k + 1) % n] || r2[(k + n - 1) % n]));
-        let rays = 0; for (let k = 0; k < n; k++) if (ray[k] && !ray[(k + n - 1) % n]) rays++;
-        if (rays === 0 && ray.every(Boolean)) rays = 1;
+          return v.map(x => x < ref * (opts.sk || 0.65) && ref - x > 30); };
+        const R = [0.8, 1.2, 1.6, 2.1].map(d => ring(r + d)), n = 64;
+        // reach[j][k]: a dark path runs from ring 0 out to ring j at angle k (angle may drift by 1 step per ring)
+        let reach = R[0].slice(); const depth = R[0].map(d => d ? 1 : 0);
+        for (let j = 1; j < R.length; j++) {
+          const nx = R[j].map((d, k) => d && (reach[k] || reach[(k + 1) % n] || reach[(k + n - 1) % n]));
+          // carry depth back to the starting angles
+          for (let k = 0; k < n; k++) if (nx[k]) depth[k] = Math.max(depth[k], j + 1);
+          reach = nx;
+        }
+        const short = R[0].map((d, k) => d && (R[1][k] || R[1][(k + 1) % n] || R[1][(k + n - 1) % n]));
+        let rays = 0; for (let k = 0; k < n; k++) if (short[k] && !short[(k + n - 1) % n]) rays++;
+        if (rays === 0 && short.every(Boolean)) rays = 1;
+        const long = reach.some(Boolean);
+        // spill = a long stroke going well outside, or spikes in 3+ directions
+        rays = long || rays >= 3 ? Math.max(rays, 1) : 0;
         spill.set(p, rays);
+        if (opts.dbg) opts.dbg.set(p, [+(dark / COV.length).toFixed(2), +(idk / inn).toFixed(2), rays, +sol(0.3).toFixed(2), +sol(0.4).toFixed(2), +sol(0.5).toFixed(2), Math.round(ink), Math.round(o)]);
       }
       // a bubble with an empty side (half filled, tick, crescent) cannot count as full
       if (mn < 0.3) return Math.min(cov, 0.6);
       // solid in the middle and mostly covered = full, even if the edge is a little uneven;
       // white gaps in the middle (scribble, circle, cross, dot) = not full
-      return (cov >= (opts.cf || 0.85) && idk / inn >= (opts.inT || 0.95)) ? Math.max(cov, 0.95) : Math.min(cov, 0.94);
+      return (cov >= (opts.cf || 0.85) && idk / inn >= (opts.inT || 0.95) && sol(0.3) >= (opts.sol || 0.88)) ? Math.max(cov, 0.95) : Math.min(cov, 0.94);
     }
 
     // blocks: answers split per column into 3 row-groups; roll; test

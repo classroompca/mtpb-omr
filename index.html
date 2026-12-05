@@ -41,6 +41,15 @@ select { font:inherit; padding:8px; border-radius:8px; border:1.5px solid #ccc; 
 .err { background:#fff3e0; color:#8a4b00; border-radius:10px; padding:12px; }
 .spin { width:42px; height:42px; border:4px solid var(--pinkl); border-top-color:var(--pink); border-radius:50%; animation:r 0.9s linear infinite; margin:10px auto; }
 @keyframes r { to { transform:rotate(360deg); } }
+.scanbox { position:relative; overflow:hidden; border-radius:8px; margin:0 auto 10px; max-width:420px; display:none; background:#111; }
+.scanbox.on { display:block; }
+.scanbox img { width:100%; display:block; opacity:0.9; }
+.scanbar { position:absolute; left:0; right:0; top:0; height:14%; will-change:transform;
+  background:linear-gradient(to bottom, rgba(0,230,118,0), rgba(0,230,118,0.28) 75%, rgba(120,255,170,0.95) 97%, rgba(0,230,118,0));
+  box-shadow:0 6px 14px rgba(0,230,118,0.6); animation:sweep 1.5s ease-in-out infinite alternate; }
+@keyframes sweep { from { transform:translateY(-100%); } to { transform:translateY(715%); } }
+#hBody tbody tr { cursor:pointer; }
+#hBody tbody tr:active { background:var(--pinkl); }
 .legend { font-size:13px; color:var(--mut); margin-top:6px; }
 .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid; margin:0 3px 0 8px; vertical-align:middle; }
 .tabs { display:flex; gap:8px; margin-bottom:14px; }
@@ -109,7 +118,7 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
           <li>প্রতিটি বৃত্ত পুরোপুরি কালো করে ভরাট করো। আংশিক ভরাট, টিক, ক্রস বা বৃত্তের বাইরে দাগ গণনা হবে না।</li>
         </ul>
       </div>
-      <div class="card big hide" id="cBusy"><div class="spin"></div>খাতা দেখা হচ্ছে…</div>
+      <div class="card big hide" id="cBusy"><div class="scanbox" id="scanBox"><img id="scanImg" alt=""><div class="scanbar"></div></div><div class="spin" id="busySpin"></div>খাতা দেখা হচ্ছে…</div>
       <div class="card err hide" id="cErr"></div>
       <div id="cRes" class="hide">
         <div class="card big">
@@ -128,6 +137,7 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
           <div class="legend"><i style="border-color:var(--ok)"></i>সঠিক<i style="border-color:var(--bad)"></i>ভুল দাগ<i style="border-color:var(--blue)"></i>সঠিক উত্তর<i style="border-color:#ef6c00"></i>আংশিক/বাইরে দাগ</div>
           <canvas id="ann"></canvas></div>
         <button class="btn p" id="bAgain">আরেকটি খাতা দেখো</button>
+        <button class="btn l hide" id="bBack">← আমার ফলাফলে ফিরে যাও</button>
       </div>
     </div>
 
