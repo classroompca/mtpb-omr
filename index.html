@@ -46,6 +46,14 @@ select { font:inherit; padding:8px; border-radius:8px; border:1.5px solid #ccc; 
 .tabs { display:flex; gap:8px; margin-bottom:14px; }
 .tabs button { flex:1; border:0; background:#fff; border-radius:10px; padding:10px; font:inherit; font-weight:600; color:var(--mut); box-shadow:0 1px 3px rgba(0,0,0,.08); }
 .tabs button.on { background:var(--pink); color:#fff; }
+input.in { width:100%; font:inherit; font-size:17px; padding:11px; border-radius:10px; border:1.5px solid #ccc; margin:4px 0 10px; }
+.warn { background:#fff8e1; border:1.5px solid #f9a825; color:#5d4300; border-radius:10px; padding:10px 12px; font-size:15px; }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:16px; z-index:9; }
+.modal .card { max-width:420px; width:100%; text-align:center; }
+.bigroll { font-size:44px; font-weight:700; color:var(--pink); letter-spacing:4px; margin:8px 0; }
+.adm td, .adm th { font-size:13px; padding:6px 3px; }
+.adm tr.s { cursor:pointer; } .adm tr.s:hover { background:#fafafa; }
+.sub td { background:#fcf6f8; text-align:left; font-size:13px; }
 footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 24px; }
 </style>
 </head>
@@ -54,13 +62,41 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
 <main>
   <div id="vLogin" class="card hide">
     <p style="margin-top:0">নিজের খাতা নিজে দেখতে আগে Google অ্যাকাউন্ট দিয়ে লগইন করো। প্রথমবার লগইন করলে তুমি একটি রোল নম্বর পাবে।</p>
+    <p class="warn" style="margin-top:0">⚠️ সবসময় একই Gmail দিয়ে login করো।</p>
     <button class="btn g" id="bLogin"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.4-.4-3.5z"/></svg>Google দিয়ে লগইন করো</button>
     <p class="mut hide" id="webview">লগইন না হলে উপরের ⋮ মেনু থেকে "Chrome-এ খোলো" বেছে নাও।</p>
   </div>
 
+  <div id="vReg" class="hide">
+    <div class="card">
+      <div style="font-weight:700;font-size:18px">প্রথমবার? নিবন্ধন করো</div>
+      <p class="mut" style="margin-top:4px">নাম ও মোবাইল নম্বর দিলে তুমি একটি রোল নম্বর পাবে।</p>
+      <label>তোমার নাম<input class="in" id="rName" autocomplete="name"></label>
+      <label>মোবাইল নম্বর<input class="in" id="rMob" inputmode="numeric" placeholder="01XXXXXXXXX" maxlength="14"></label>
+      <button class="btn p" id="bReg">রোল নম্বর নাও</button>
+      <div class="err hide" id="regErr" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700">আগে অন্য Gmail দিয়ে রোল নিয়েছিলে?</div>
+      <p class="mut" style="margin-top:4px">আগের মোবাইল নম্বর আর আগের রোল দিলে তোমার আগের সব ফলাফল ফিরে পাবে।</p>
+      <label>মোবাইল নম্বর<input class="in" id="lMob" inputmode="numeric" placeholder="01XXXXXXXXX" maxlength="14"></label>
+      <label>আগের রোল<input class="in" id="lRoll" inputmode="numeric" maxlength="6" placeholder="6 অঙ্ক"></label>
+      <button class="btn l" id="bLink" style="margin-top:0">আগের রোল ফিরিয়ে আনো</button>
+      <div class="err hide" id="linkErr" style="margin-top:10px"></div>
+    </div>
+    <button class="btn l" id="bOut2" style="background:none">লগ আউট</button>
+  </div>
+
+  <div id="mRoll" class="modal hide"><div class="card">
+    <div style="font-weight:700;font-size:18px">তোমার রোল নম্বর</div>
+    <div class="bigroll" id="mRollNo"></div>
+    <p class="warn" style="text-align:left">📝 রোলটি এখনই বইয়ের প্রথম দিকের "PCA Roll" ঘরে বা খাতায় লিখে রাখো। অন্য Gmail দিয়ে ঢুকলে আগের ফলাফল ফিরে পেতে এই রোল আর তোমার মোবাইল নম্বর লাগবে।</p>
+    <button class="btn p" id="bRollOk">লিখে রেখেছি</button>
+  </div></div>
+
   <div id="vApp" class="hide">
     <div class="card me" id="meCard"><div><div style="font-weight:700" id="meName"></div><div class="mut" id="meMail"></div></div><div class="roll" id="meRoll"></div></div>
-    <div class="tabs"><button class="on" data-t="check">খাতা দেখো</button><button data-t="hist">আমার ফলাফল</button></div>
+    <div class="tabs"><button class="on" data-t="check">খাতা দেখো</button><button data-t="hist">আমার ফলাফল</button><button data-t="admin" id="tabAdmin" class="hide">অ্যাডমিন</button></div>
 
     <div id="tCheck">
       <div class="card" id="cTake">
@@ -97,6 +133,15 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
       <div class="card"><div id="hBody" class="mut">লোড হচ্ছে…</div>
         <button class="btn l" id="bDl">⬇ ফলাফল ডাউনলোড করো (Excel/CSV)</button>
         <p class="mut" id="hNote" style="margin-bottom:0"></p></div>
+    </div>
+    <div id="tAdmin" class="hide">
+      <div class="card">
+        <div class="stats" style="margin-top:0"><div class="s3"><b id="aN">–</b>শিক্ষার্থী</div><div class="s1"><b id="aR">–</b>ফলাফল</div><div class="s3"><b id="aT">–</b>আজ</div></div>
+        <input class="in" id="aQ" placeholder="রোল, নাম বা মোবাইল দিয়ে খোঁজো" style="margin-top:12px">
+        <div id="aBody" class="mut">লোড হচ্ছে…</div>
+        <button class="btn l" id="aDl">⬇ সব তথ্য ডাউনলোড (Excel/CSV)</button>
+        <button class="btn l" id="aRe" style="background:none">↻ আবার লোড করো</button>
+      </div>
     </div>
     <button class="btn l" id="bOut" style="background:none">লগ আউট</button>
   </div>
