@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+const T2 = t => String(t).padStart(2, '0');
   const CFG = window.OMR_CONFIG, TPL = window.OMR_TPL, KEYS = window.OMR_KEYS;
   const $ = id => document.getElementById(id);
   const show = (el, on) => (typeof el === 'string' ? $(el) : el).classList.toggle('hide', !on);
@@ -116,7 +117,7 @@
   // ---------- checking ----------
   const allTests = b => Object.keys(KEYS[b]).map(Number).sort((x, y) => x - y);
   const enabled = (CFG.enabled[book] === 'all' ? allTests(book) : (CFG.enabled[book] || [])).filter(t => KEYS[book][t]);
-  $('selTest').innerHTML = enabled.map(t => `<option value="${t}">টেস্ট ${t} (অধ্যায় ${KEYS[book][t].ch})</option>`).join('');
+  $('selTest').innerHTML = enabled.map(t => `<option value="${t}">টেস্ট ${T2(t)} (অধ্যায় ${KEYS[book][t].ch})</option>`).join('');
   const keyOf = (b, t) => (KEYS[b][t] || {}).k;
 
   const COLN = ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ'];
@@ -128,8 +129,8 @@
     if (!out.length) {
       if (profile && !profile.admin && res.roll !== String(profile.roll))
         out.push(`খাতায় ভরাট করা রোল ${res.roll}, কিন্তু তোমার রোল ${profile.roll}। নিজের রোল সঠিকভাবে ভরাট করো।`);
-      if (!KEYS[book][res.test]) out.push(`মডেল টেস্ট নং ${res.test} ভরাট করা হয়েছে। এটি এই বইয়ের বহুনির্বাচনি টেস্ট নয়। সূচিপত্র দেখে সঠিক নম্বর ভরাট করো।`);
-      else if (!enabled.includes(res.test)) out.push(`টেস্ট ${res.test} এখনো চালু হয়নি।`);
+      if (!KEYS[book][res.test]) out.push(`মডেল টেস্ট নং ${T2(res.test)} ভরাট করা হয়েছে। এটি এই বইয়ের বহুনির্বাচনি টেস্ট নয়। সূচিপত্র দেখে সঠিক নম্বর ভরাট করো।`);
+      else if (!enabled.includes(res.test)) out.push(`টেস্ট ${T2(res.test)} এখনো চালু হয়নি।`);
     }
     return out;
   }
@@ -223,7 +224,7 @@
         rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : a === -3 ? 'আংশিক ভরাট' : a === -4 ? 'বৃত্তের বাইরে দাগ' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
       }
     });
-    $('rTest').textContent = `${BOOKS[bk]} • অধ্যায় ${KEYS[bk][t] ? KEYS[bk][t].ch : '?'} • মডেল টেস্ট ${t} • রোল ${last.roll}`;
+    $('rTest').textContent = `${BOOKS[bk]} • অধ্যায় ${KEYS[bk][t] ? KEYS[bk][t].ch : '?'} • মডেল টেস্ট ${T2(t)} • রোল ${last.roll}`;
     $('rScore').innerHTML = `${ok}<small> / 60</small>`;
     $('rOk').textContent = ok; $('rBad').textContent = bad; $('rBlank').textContent = blank;
     $('rPart').innerHTML = [last.partial.length ? `আংশিক বা অস্পষ্ট ভরাট, তাই গণনা হয়নি: প্রশ্ন ${last.partial.join(', ')}` : '',
@@ -262,7 +263,7 @@
     try {
       const j = await api('my'); hist = j.rows || [];
       $('hBody').innerHTML = hist.length ? '<table><thead><tr><th>তারিখ</th><th>বিষয়</th><th>টেস্ট</th><th>নম্বর</th></tr></thead><tbody>' +
-        hist.map((r, i) => `<tr data-i="${i}"><td>${new Date(r.time).toLocaleDateString('en-GB')}</td><td>${BOOKS[r.book] || r.book}</td><td>${r.test}</td><td><b>${r.score}</b>/60 ›</td></tr>`).join('') + '</tbody></table><div class="mut" style="margin-top:6px">কোনো টেস্টে চাপ দিলে সেই খাতাটি আবার দেখা যাবে।</div>'
+        hist.map((r, i) => `<tr data-i="${i}"><td>${new Date(r.time).toLocaleDateString('en-GB')}</td><td>${BOOKS[r.book] || r.book}</td><td>${T2(r.test)}</td><td><b>${r.score}</b>/60 ›</td></tr>`).join('') + '</tbody></table><div class="mut" style="margin-top:6px">কোনো টেস্টে চাপ দিলে সেই খাতাটি আবার দেখা যাবে।</div>'
         : 'এখনো কোনো ফলাফল নেই।';
       $('hBody').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => openHist(hist[+tr.dataset.i]));
     } catch (e) { $('hBody').textContent = 'লোড হয়নি, আবার চেষ্টা করো।'; }
@@ -282,7 +283,7 @@
     if (!hist.length) return alert('ডাউনলোড করার মতো কোনো ফলাফল নেই।');
     const head = ['Date', 'Roll', 'Name', 'Subject', 'Test', 'Correct', 'Wrong', 'Blank', 'Score', 'Answers'];
     const lines = [head].concat(hist.map(r => [new Date(r.time).toLocaleString('en-GB'), profile ? profile.roll : '', user.displayName || '',
-      BOOKS[r.book] || r.book, r.test, r.correct, r.wrong, r.blank, r.score, r.answers]));
+      BOOKS[r.book] || r.book, T2(r.test), r.correct, r.wrong, r.blank, r.score, r.answers]));
     const csv = '﻿' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -308,13 +309,13 @@
       list.map(s => { const rs = by[s.roll] || [];
         return `<tr class="s" data-r="${s.roll}"><td>${s.roll}</td><td style="text-align:left">${esc(s.name)}</td><td>${s.mobile}</td><td>${rs.length}</td><td>${rs[0] ? rs[0].score + '/60' : '–'}</td></tr>` +
           `<tr class="sub hide" id="sub${s.roll}"><td colspan="5">${esc(s.email)} • যোগ: ${fmtD(s.joined)}<br>` +
-          (rs.length ? rs.map(r => `${fmtD(r.time)} — ${BOOKS[r.book] || r.book} টেস্ট ${r.test}: <b>${r.score}</b>/60 (ভুল ${r.wrong}, বাদ ${r.blank})`).join('<br>') : 'এখনো কোনো ফলাফল নেই') + '</td></tr>'; }).join('') + '</tbody></table>';
+          (rs.length ? rs.map(r => `${fmtD(r.time)} — ${BOOKS[r.book] || r.book} টেস্ট ${T2(r.test)}: <b>${r.score}</b>/60 (ভুল ${r.wrong}, বাদ ${r.blank})`).join('<br>') : 'এখনো কোনো ফলাফল নেই') + '</td></tr>'; }).join('') + '</tbody></table>';
     document.querySelectorAll('.adm tr.s').forEach(tr => tr.onclick = () => $('sub' + tr.dataset.r).classList.toggle('hide'));
   }
   // answer-key correction
   function keyUI() {
     const b = $('kBook').value;
-    $('kTest').innerHTML = allTests(b).map(t => `<option value="${t}">টেস্ট ${t} (অধ্যায় ${KEYS[b][t].ch})</option>`).join('');
+    $('kTest').innerHTML = allTests(b).map(t => `<option value="${t}">টেস্ট ${T2(t)} (অধ্যায় ${KEYS[b][t].ch})</option>`).join('');
     keyQ();
   }
   function keyQ() {
@@ -333,7 +334,7 @@
       const r = await api('setkey', { book: b, test: t, key: key.join('') });
       KEYS[b][t].k = key.join('');
       keyQ(); adm = null;
-      $('kMsg').textContent = `✓ টেস্ট ${t}-এর ${q} নং প্রশ্নের উত্তর এখন ${L[+v]}। আগের ${r.rescored}টি খাতার নম্বর নতুন করে হিসাব হয়েছে।`;
+      $('kMsg').textContent = `✓ টেস্ট ${T2(t)}-এর ${q} নং প্রশ্নের উত্তর এখন ${L[+v]}। আগের ${r.rescored}টি খাতার নম্বর নতুন করে হিসাব হয়েছে।`;
     } catch (e) { $('kMsg').textContent = 'হয়নি: ' + e.message; }
     $('kSave').disabled = false;
   };
@@ -348,8 +349,8 @@
     const lines = [['Roll', 'Name', 'Mobile', 'Email', 'Joined', 'Date', 'Subject', 'Test', 'Correct', 'Wrong', 'Blank', 'Score']];
     adm.students.forEach(s => { const rs = adm.results.filter(r => r.roll === s.roll);
       if (!rs.length) lines.push([s.roll, s.name, s.mobile, s.email, fmtD(s.joined), '', '', '', '', '', '', '']);
-      rs.forEach(r => lines.push([s.roll, s.name, s.mobile, s.email, fmtD(s.joined), new Date(r.time).toLocaleString('en-GB'), BOOKS[r.book] || r.book, r.test, r.correct, r.wrong, r.blank, r.score])); });
-    adm.results.filter(r => !st[r.roll]).forEach(r => lines.push([r.roll, '', '', '', '', new Date(r.time).toLocaleString('en-GB'), BOOKS[r.book] || r.book, r.test, r.correct, r.wrong, r.blank, r.score]));
+      rs.forEach(r => lines.push([s.roll, s.name, s.mobile, s.email, fmtD(s.joined), new Date(r.time).toLocaleString('en-GB'), BOOKS[r.book] || r.book, T2(r.test), r.correct, r.wrong, r.blank, r.score])); });
+    adm.results.filter(r => !st[r.roll]).forEach(r => lines.push([r.roll, '', '', '', '', new Date(r.time).toLocaleString('en-GB'), BOOKS[r.book] || r.book, T2(r.test), r.correct, r.wrong, r.blank, r.score]));
     const csv = '\ufeff' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
