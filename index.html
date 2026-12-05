@@ -100,12 +100,13 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
 
     <div id="tCheck">
       <div class="card" id="cTake">
-        <label class="btn p" for="file">📷 উত্তরপত্রের ছবি তোলো</label>
+        <label class="btn p" for="file" id="lblFile">📷 উত্তরপত্রের ছবি তোলো</label>
         <input type="file" id="file" accept="image/*" capture="environment" class="hide">
         <ul class="tips">
           <li>পুরো উত্তরপত্র ছবিতে আনো, চার কোণের কালো চৌকো যেন দেখা যায়।</li>
           <li>আলো ভালো রাখো, ছায়া বা ঝাপসা যেন না হয়। পাতা সমান করে রাখো।</li>
-          <li>মডেল টেস্ট নং-এর বৃত্ত ভরাট করতে ভুলবে না।</li>
+          <li>রোল নম্বর ও মডেল টেস্ট নং-এর বৃত্ত পূরণ না করলে খাতা দেখা হবে না।</li>
+          <li>প্রতিটি বৃত্ত পুরোপুরি কালো করে ভরাট করো। আংশিক ভরাট, টিক বা ক্রস গণনা হবে না।</li>
         </ul>
       </div>
       <div class="card big hide" id="cBusy"><div class="spin"></div>খাতা দেখা হচ্ছে…</div>
@@ -115,6 +116,7 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
           <div class="mut" id="rTest"></div>
           <div class="sc" id="rScore"></div>
           <div class="stats"><div class="s1"><b id="rOk"></b>সঠিক</div><div class="s2"><b id="rBad"></b>ভুল</div><div class="s3"><b id="rBlank"></b>উত্তর দাওনি</div></div>
+          <div class="mut" id="rPart" style="margin-top:8px;color:#ef6c00"></div>
           <div class="mut" id="rSaved" style="margin-top:10px"></div>
         </div>
         <div class="card" id="cPick">
@@ -123,7 +125,7 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
         </div>
         <div class="card" id="cWrong"><div style="font-weight:700;margin-bottom:6px">ভুল ও বাদ পড়া প্রশ্ন</div><table><thead><tr><th>প্রশ্ন</th><th>তোমার উত্তর</th><th>সঠিক উত্তর</th></tr></thead><tbody id="wBody"></tbody></table></div>
         <div class="card"><div style="font-weight:700">তোমার খাতা</div>
-          <div class="legend"><i style="border-color:var(--ok)"></i>সঠিক<i style="border-color:var(--bad)"></i>ভুল দাগ<i style="border-color:var(--blue)"></i>সঠিক উত্তর</div>
+          <div class="legend"><i style="border-color:var(--ok)"></i>সঠিক<i style="border-color:var(--bad)"></i>ভুল দাগ<i style="border-color:var(--blue)"></i>সঠিক উত্তর<i style="border-color:#ef6c00"></i>আংশিক ভরাট</div>
           <canvas id="ann"></canvas></div>
         <button class="btn p" id="bAgain">আরেকটি খাতা দেখো</button>
       </div>
@@ -141,6 +143,18 @@ footer { text-align:center; font-size:12px; color:var(--mut); padding:10px 16px 
         <div id="aBody" class="mut">লোড হচ্ছে…</div>
         <button class="btn l" id="aDl">⬇ সব তথ্য ডাউনলোড (Excel/CSV)</button>
         <button class="btn l" id="aRe" style="background:none">↻ আবার লোড করো</button>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">উত্তর সংশোধন</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="kBook"><option value="C">রসায়ন</option><option value="P">পদার্থবিজ্ঞান</option></select>
+          <select id="kTest"></select>
+          <label>প্রশ্ন <input id="kQ" type="number" min="1" max="60" value="1" style="width:64px;font:inherit;padding:8px;border-radius:8px;border:1.5px solid #ccc"></label>
+        </div>
+        <div class="mut" id="kNow" style="margin:8px 0"></div>
+        <label>সঠিক উত্তর <select id="kNew"><option value="0">ক</option><option value="1">খ</option><option value="2">গ</option><option value="3">ঘ</option></select></label>
+        <button class="btn p" id="kSave" style="margin-top:10px">সংরক্ষণ করো ও সবার নম্বর আবার হিসাব করো</button>
+        <div class="mut" id="kMsg" style="margin-top:8px"></div>
       </div>
     </div>
     <button class="btn l" id="bOut" style="background:none">লগ আউট</button>

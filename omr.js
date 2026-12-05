@@ -183,13 +183,25 @@
       }
       return best;
     }
+    // Professional OMR rule: a bubble counts only if it is (almost) fully dark.
+    // coverage = share of sample points inside the bubble that are clearly darker than the paper around it.
+    const COV = [];
+    for (let yy = -4; yy <= 4; yy++) for (let xx = -4; xx <= 4; xx++) if (xx * xx + yy * yy <= 16) COV.push([xx / 4, yy / 4]);
     function fillOf(p, r, off) {
       const cx = p[2] + off[0], cy = p[3] + off[1];
-      let a = 0, o = 0;
-      for (const [ux, uy] of DISK) { const q = H(cx + ux * r * 0.62, cy + uy * r * 0.62); a += sR(q[0], q[1]); }
+      let o = 0;
       for (const [ux, uy] of RING) { const q = H(cx + ux * (r + 0.9), cy + uy * (r + 0.9)); o += sR(q[0], q[1]); }
-      a /= DISK.length; o /= RING.length;
-      return Math.max(0, 1 - a / Math.max(o, 40));
+      o = Math.max(o / RING.length, 60);
+      let dark = 0; const sd = new Float64Array(8), sn = new Float64Array(8);
+      for (const [ux, uy] of COV) {
+        const q = H(cx + ux * r * 0.72, cy + uy * r * 0.72), v = sR(q[0], q[1]), d = (v < o * 0.62 && o - v > 30) ? 1 : 0;
+        dark += d;
+        if (ux * ux + uy * uy > 0.2 && ux * ux + uy * uy <= 0.65) { const k = Math.floor(((Math.atan2(uy, ux) + Math.PI) / (2 * Math.PI)) * 8) % 8; sd[k] += d; sn[k]++; }
+      }
+      let mn = 1; for (let k = 0; k < 8; k++) mn = Math.min(mn, sd[k] / sn[k]);
+      const cov = dark / COV.length;
+      // a bubble with an empty side (half filled, tick, crescent) cannot count as full
+      return mn < 0.3 ? Math.min(cov, 0.6) : cov;
     }
 
     // blocks: answers split per column into 3 row-groups; roll; test
@@ -212,35 +224,35 @@
     tpl.a.forEach(p => fills.set(p, fillOf(p, tpl.ra, offs.get(p))));
     tpl.r.concat(tpl.t).forEach(p => fills.set(p, fillOf(p, tpl.rd, offs.get(p))));
 
-    // threshold: Otsu on answer fills, clamped
-    const vals = tpl.a.map(p => fills.get(p)).sort((x, y) => x - y);
-    let T = 0.3;
-    { let bestv = -1; for (let t = 0.15; t <= 0.6; t += 0.01) {
-        const lo = vals.filter(v => v < t), hi = vals.filter(v => v >= t);
-        if (!lo.length || !hi.length) continue;
-        const ml = lo.reduce((a, b) => a + b, 0) / lo.length, mh = hi.reduce((a, b) => a + b, 0) / hi.length;
-        const v = lo.length * hi.length * (mh - ml) ** 2; if (v > bestv) { bestv = v; T = t; } }
-      if (vals[vals.length - 1] < 0.3) T = 0.3; // nothing filled at all
-      T = Math.min(0.45, Math.max(0.22, T)); }
-
-    const answers = [];
+    const FULL = 0.65, PART = 0.07;
+    const st = v => v >= FULL ? 2 : v >= PART ? 1 : 0;   // 2 full, 1 partial, 0 empty
+    const answers = [], partial = [];
     for (let q = 1; q <= 60; q++) {
-      const ps = tpl.a.filter(p => p[0] === q);
-      const f = ps.map(p => fills.get(p));
-      const marked = ps.filter((p, i) => f[i] >= T).map(p => p[1]);
-      answers.push(marked.length === 1 ? marked[0] : marked.length === 0 ? -1 : -2); // -1 blank, -2 multiple
+      const ps = tpl.a.filter(p => p[0] === q), s2 = ps.map(p => st(fills.get(p)));
+      const full = ps.filter((p, i) => s2[i] === 2).map(p => p[1]), np = s2.filter(x => x === 1).length;
+      let a;
+      if (full.length > 1) a = -2;                  // more than one answer: invalid
+      else if (np) { a = -3; partial.push(q); }     // half filled / unclear: invalid
+      else a = full.length ? full[0] : -1;          // -1 blank
+      answers.push(a);
     }
+    // each digit column must have exactly one fully filled bubble
     function digits(list) {
       const cols = [...new Set(list.map(p => p[0]))].sort();
       return cols.map(c => {
-        const ps = list.filter(p => p[0] === c); const f = ps.map(p => fills.get(p));
-        const mk = ps.filter((p, i) => f[i] >= T);
-        return mk.length === 1 ? mk[0][1] : null;
+        const ps = list.filter(p => p[0] === c), s2 = ps.map(p => st(fills.get(p)));
+        const full = ps.filter((p, i) => s2[i] === 2);
+        if (full.length > 1) return 'multi';
+        if (s2.some(x => x === 1)) return 'partial';
+        return full.length ? full[0][1] : 'empty';
       });
     }
+    const T = FULL;
     const roll = digits(tpl.r), td = digits(tpl.t);
-    const test = (td[0] !== null && td[1] !== null) ? td[0] * 10 + td[1] : null;
-    return { ok: true, qual, corners: dst, answers, roll: roll.map(d => d === null ? '_' : d).join(''), test, T, H, offs, fills, canvas: big, ppm };
+    const okd = d => typeof d === 'number';
+    const test = td.every(okd) ? td[0] * 10 + td[1] : null;
+    return { ok: true, qual, corners: dst, answers, partial, rollDigits: roll, testDigits: td,
+      roll: roll.every(okd) ? roll.join('') : null, test, T, PART, H, offs, fills, canvas: big, ppm };
   }
 
   // draw result overlay: green = right, red = your wrong mark, blue ring = the correct answer
@@ -288,7 +300,7 @@
       const ans = res.answers[q - 1], c = key ? +key[q - 1] : null, ps = tpl.a.filter(p => p[0] === q);
       if (c === null) { if (ans >= 0) circle(ps[ans], '#1565c0'); continue; }
       if (ans === c) circle(ps[c], '#2e7d32');
-      else { ps.forEach(p => { if (res.fills.get(p) >= res.T) circle(p, '#d32f2f'); }); circle(ps[c], '#1565c0'); }
+      else { ps.forEach(p => { const f = res.fills.get(p); if (f >= res.T) circle(p, '#d32f2f'); else if (f >= res.PART) circle(p, '#ef6c00'); }); circle(ps[c], '#1565c0'); }
     }
     return out;
   }

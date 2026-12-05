@@ -50,7 +50,7 @@
       try {
         const r = await api('me');
         if (r.needReg) { show('vApp', false); $('rName').value = u.displayName || ''; show('vReg', true); return; }
-        setProfile(r);
+        setProfile(r); loadKeyFixes();
       } catch (e) { $('meRoll').textContent = 'রোল: —'; }
     });
   }
@@ -68,7 +68,7 @@
     already: 'এই Gmail-এ আগেই রোল আছে। পেজটি রিফ্রেশ করো।', admin: 'অ্যাডমিন অ্যাকাউন্টে নিবন্ধন লাগে না।' };
   async function regCall(btn, errEl, action, data) {
     show(errEl, false); $(btn).disabled = true;
-    try { const r = await api(action, data); setProfile(r); if (action === 'register') { $('mRollNo').textContent = r.roll; show('mRoll', true); } }
+    try { const r = await api(action, data); setProfile(r); loadKeyFixes(); if (action === 'register') { $('mRollNo').textContent = r.roll; show('mRoll', true); } }
     catch (e) { $(errEl).textContent = ERR[e.message] || ('সমস্যা হয়েছে, আবার চেষ্টা করো। (' + e.message + ')'); show(errEl, true); }
     $(btn).disabled = false;
   }
@@ -86,37 +86,82 @@
     if (b.dataset.t === 'admin' && !adm) loadAdmin();
   });
 
+  // ---------- sounds (made in the browser, no files) ----------
+  let AC = null;
+  function ac() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} return AC; }
+  $('lblFile').addEventListener('pointerdown', ac);
+  function shutter() {
+    const c = ac(); if (!c) return;
+    const t = c.currentTime;
+    [0, 0.09].forEach(dt => {
+      const len = 0.06, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+      const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 2500; g.gain.value = 0.9;
+      src.connect(f); f.connect(g); g.connect(c.destination); src.start(t + dt);
+    });
+  }
+  function wheel(ms) {   // ticking wheel that slows down, like a prize wheel
+    const c = ac(); if (!c) return;
+    let t = c.currentTime, gap = 0.05; const end = t + ms / 1000;
+    while (t < end) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'square'; o.frequency.value = 1800 + Math.random() * 300;
+      g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.035);
+      t += gap; gap *= 1.06;
+    }
+  }
+
   // ---------- checking ----------
-  const enabled = (CFG.enabled[book] || []).filter(t => KEYS[book][t]);
-  $('selTest').innerHTML = '<option value="">বেছে নাও</option>' + enabled.map(t =>
-    `<option value="${t}">টেস্ট ${t} (অধ্যায় ${KEYS[book][t].ch})</option>`).join('');
+  const allTests = b => Object.keys(KEYS[b]).map(Number).sort((x, y) => x - y);
+  const enabled = (CFG.enabled[book] === 'all' ? allTests(book) : (CFG.enabled[book] || [])).filter(t => KEYS[book][t]);
+  $('selTest').innerHTML = enabled.map(t => `<option value="${t}">টেস্ট ${t} (অধ্যায় ${KEYS[book][t].ch})</option>`).join('');
+  const keyOf = (b, t) => (KEYS[b][t] || {}).k;
+
+  const COLN = ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ'];
+  const WHY = { empty: 'কোনো বৃত্ত ভরাট করা হয়নি', multi: 'একাধিক বৃত্ত ভরাট করা হয়েছে', partial: 'বৃত্ত পুরোপুরি ভরাট হয়নি (মাঝে সাদা আছে)' };
+  function problems(res) {
+    const out = [];
+    res.rollDigits.forEach((d, i) => { if (typeof d !== 'number') out.push(`রোল নম্বরের ${COLN[i]} ঘরে ${WHY[d]}।`); });
+    res.testDigits.forEach((d, i) => { if (typeof d !== 'number') out.push(`মডেল টেস্ট নং-এর ${COLN[i]} ঘরে ${WHY[d]}।`); });
+    if (!out.length) {
+      if (profile && !profile.admin && res.roll !== String(profile.roll))
+        out.push(`খাতায় ভরাট করা রোল ${res.roll}, কিন্তু তোমার রোল ${profile.roll}। নিজের রোল সঠিকভাবে ভরাট করো।`);
+      if (!KEYS[book][res.test]) out.push(`মডেল টেস্ট নং ${res.test} ভরাট করা হয়েছে। এটি এই বইয়ের বহুনির্বাচনি টেস্ট নয়। সূচিপত্র দেখে সঠিক নম্বর ভরাট করো।`);
+      else if (!enabled.includes(res.test)) out.push(`টেস্ট ${res.test} এখনো চালু হয়নি।`);
+    }
+    return out;
+  }
 
   $('file').onchange = async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
+    shutter();
     show('cTake', false); show('cErr', false); show('cRes', false); show('cBusy', true);
-    await new Promise(r => setTimeout(r, 50));
+    const t0 = Date.now(); wheel(1600);
+    await new Promise(r => setTimeout(r, 80));
     try {
       const img = await loadImg(f);
       const res = OMR.read(img, TPL);
+      const wait = 1600 - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
       show('cBusy', false);
-      if (!res.ok) return fail(res.err === 'small'
+      if (!res.ok) return fail([res.err === 'small'
         ? 'উত্তরপত্রটি ছবিতে অনেক ছোট এসেছে। আরেকটু কাছ থেকে ছবি তোলো।'
-        : 'উত্তরপত্রের চার কোণের কালো চৌকো খুঁজে পাইনি। পুরো পাতা ছবিতে এনে, ভালো আলোয়, সোজা করে আবার ছবি তোলো।');
+        : 'উত্তরপত্রের চার কোণের কালো চৌকো খুঁজে পাইনি। পুরো পাতা ছবিতে এনে, ভালো আলোয়, সোজা করে আবার ছবি তোলো।']);
+      const pr = problems(res);
+      if (pr.length) return fail(['খাতাটি দেখা হয়নি। এগুলো ঠিক করে আবার ছবি তোলো:'].concat(pr));
       last = res;
-      const t = res.test;
-      $('selTest').value = enabled.includes(t) ? String(t) : '';
-      $('pickNote').textContent = t === null ? 'মডেল টেস্ট নং-এর বৃত্ত পড়া যায়নি, তালিকা থেকে বেছে নাও।'
-        : enabled.includes(t) ? 'উত্তরপত্র থেকে পড়া হয়েছে। ভুল হলে বদলে দাও।'
-        : `টেস্ট ${t} এখনো চালু হয়নি বা এটি বহুনির্বাচনি টেস্ট নয়। তালিকা থেকে বেছে নাও।`;
+      $('selTest').value = String(res.test);
+      $('pickNote').textContent = 'উত্তরপত্র থেকে পড়া হয়েছে।';
       show('cRes', true);
       grade(true);
-    } catch (err) { show('cBusy', false); fail('ছবিটি পড়া যায়নি। আবার চেষ্টা করো। (' + err.message + ')'); }
+    } catch (err) { show('cBusy', false); fail(['ছবিটি পড়া যায়নি। আবার চেষ্টা করো। (' + err.message + ')']); }
   };
-  $('selTest').onchange = () => grade(true);
+  $('selTest').onchange = () => grade(false);
   $('bAgain').onclick = () => { show('cRes', false); show('cTake', true); window.scrollTo(0, 0); };
 
-  function fail(msg) { $('cErr').textContent = msg; show('cErr', true); show('cTake', true); }
+  function fail(lines) { $('cErr').innerHTML = lines.map((l, i) => i ? '• ' + l : '<b>' + l + '</b>').join('<br>'); show('cErr', true); show('cTake', true); }
 
   function loadImg(file) {
     return new Promise((ok, no) => {
@@ -125,36 +170,39 @@
     });
   }
 
+  const enc = a => a === -1 ? '-' : a === -2 ? '*' : a === -3 ? '?' : L[a];
   async function grade(save) {
-    const t = +$('selTest').value || null;
-    const k = t ? KEYS[book][t].k : null;
+    const t = +$('selTest').value;
+    const k = keyOf(book, t);
     let ok = 0, bad = 0, blank = 0; const rows = [];
     last.answers.forEach((a, i) => {
-      if (!k) return;
       const c = +k[i];
       if (a === c) ok++;
       else {
-        if (a < 0 && a === -1) blank++; else bad++;
-        rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
+        if (a === -1) blank++; else bad++;
+        rows.push(`<tr><td>${i + 1}</td><td class="w">${a === -1 ? '—' : a === -2 ? 'একাধিক' : a === -3 ? 'আংশিক ভরাট' : L[a]}</td><td class="c">${L[c]}</td></tr>`);
       }
     });
-    show('cWrong', !!k);
-    $('rTest').textContent = k ? `${BOOKS[book]} • অধ্যায় ${KEYS[book][t].ch} • মডেল টেস্ট ${t}` : 'মডেল টেস্ট বেছে নাও';
-    $('rScore').innerHTML = k ? `${ok}<small> / 60</small>` : '—';
-    $('rOk').textContent = k ? ok : '–'; $('rBad').textContent = k ? bad : '–'; $('rBlank').textContent = k ? blank : '–';
+    $('rTest').textContent = `${BOOKS[book]} • অধ্যায় ${KEYS[book][t].ch} • মডেল টেস্ট ${t} • রোল ${last.roll}`;
+    $('rScore').innerHTML = `${ok}<small> / 60</small>`;
+    $('rOk').textContent = ok; $('rBad').textContent = bad; $('rBlank').textContent = blank;
+    $('rPart').textContent = last.partial.length ? `আংশিক বা অস্পষ্ট ভরাট, তাই গণনা হয়নি: প্রশ্ন ${last.partial.join(', ')}` : '';
     $('wBody').innerHTML = rows.join('') || '<tr><td colspan="3">সব উত্তর সঠিক! 🎉</td></tr>';
-    // annotated copy of the photo
     const src = OMR.rectify(last, TPL, k);
     const out = $('ann'); out.width = src.width; out.height = src.height; out.getContext('2d').drawImage(src, 0, 0);
     $('rSaved').textContent = '';
-    if (save && k && !demo && CFG.sheetUrl) {
+    if (save && !demo && CFG.sheetUrl) {
       $('rSaved').textContent = 'ফলাফল জমা হচ্ছে…';
       try {
-        await api('save', { book, test: t, correct: ok, wrong: bad, blank, score: ok, omrRoll: last.roll,
-          answers: last.answers.map(a => a < 0 ? (a === -1 ? '-' : '*') : L[a]).join('') });
-        $('rSaved').textContent = '✓ ফলাফল তোমার অ্যাকাউন্টে জমা হয়েছে';
+        await api('save', { book, test: t, correct: ok, wrong: bad, blank, score: ok, omrRoll: last.roll, answers: last.answers.map(enc).join('') });
+        $('rSaved').textContent = '✓ ফলাফল জমা হয়েছে';
       } catch (e) { $('rSaved').textContent = 'ফলাফল জমা হয়নি (ইন্টারনেট দেখো)'; }
     }
+  }
+
+  // corrected answer keys from the admin (override the built-in ones)
+  async function loadKeyFixes() {
+    try { const r = await api('keys'); for (const b in r.keys) for (const t in r.keys[b]) if (KEYS[b][t]) KEYS[b][t].k = r.keys[b][t]; } catch (e) {}
   }
 
   // ---------- history + download ----------
@@ -203,6 +251,34 @@
           (rs.length ? rs.map(r => `${fmtD(r.time)} — ${BOOKS[r.book] || r.book} টেস্ট ${r.test}: <b>${r.score}</b>/60 (ভুল ${r.wrong}, বাদ ${r.blank})`).join('<br>') : 'এখনো কোনো ফলাফল নেই') + '</td></tr>'; }).join('') + '</tbody></table>';
     document.querySelectorAll('.adm tr.s').forEach(tr => tr.onclick = () => $('sub' + tr.dataset.r).classList.toggle('hide'));
   }
+  // answer-key correction
+  function keyUI() {
+    const b = $('kBook').value;
+    $('kTest').innerHTML = allTests(b).map(t => `<option value="${t}">টেস্ট ${t} (অধ্যায় ${KEYS[b][t].ch})</option>`).join('');
+    keyQ();
+  }
+  function keyQ() {
+    const b = $('kBook').value, t = +$('kTest').value, q = Math.max(1, Math.min(60, +$('kQ').value || 1));
+    const c = +KEYS[b][t].k[q - 1];
+    $('kNow').textContent = `এখনকার উত্তর: ${L[c]}`;
+    $('kNew').value = String(c); $('kMsg').textContent = '';
+  }
+  $('kBook').onchange = keyUI; $('kTest').onchange = keyQ; $('kQ').oninput = keyQ;
+  $('kSave').onclick = async () => {
+    const b = $('kBook').value, t = +$('kTest').value, q = +$('kQ').value, v = $('kNew').value;
+    if (!(q >= 1 && q <= 60)) return;
+    const key = KEYS[b][t].k.split(''); if (key[q - 1] === v) { $('kMsg').textContent = 'উত্তর একই আছে।'; return; }
+    key[q - 1] = v; $('kSave').disabled = true; $('kMsg').textContent = 'সংরক্ষণ হচ্ছে…';
+    try {
+      const r = await api('setkey', { book: b, test: t, key: key.join('') });
+      KEYS[b][t].k = key.join('');
+      keyQ(); adm = null;
+      $('kMsg').textContent = `✓ টেস্ট ${t}-এর ${q} নং প্রশ্নের উত্তর এখন ${L[+v]}। আগের ${r.rescored}টি খাতার নম্বর নতুন করে হিসাব হয়েছে।`;
+    } catch (e) { $('kMsg').textContent = 'হয়নি: ' + e.message; }
+    $('kSave').disabled = false;
+  };
+  keyUI();
+
   const esc = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   $('aQ').oninput = () => adm && drawAdmin();
   $('aRe').onclick = loadAdmin;

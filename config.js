@@ -5,6 +5,6 @@ window.OMR_CONFIG = {
   // Apps Script web-app URL (ends with /exec). Empty = results are not saved.
   sheetUrl: 'https://script.google.com/macros/s/AKfycbwXXHmQDTfBGzDzXkMlxaN4DaWPSBcUJ_WwBuIyC280ClPYVYy1rOL_gTlpLTxl29133g/exec',
   // Which tests can be checked now. Test numbers as in the book's সূচিপত্র.
-  enabled: { C: [1, 2, 3], P: [] },
+  enabled: { C: 'all', P: 'all' },
   keepDays: 30
 };
